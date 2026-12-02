@@ -42,16 +42,24 @@ jobs:
           sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
           xcodebuild -version
           xcodebuild -checkFirstLaunchStatus
-          xcodebuild -downloadComponent MetalToolchain
+          xcrun -f metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Cache macOS Whisper framework
+        id: whisper-cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/VoiceInk-Dependencies/whisper.cpp/build-apple/whisper.xcframework
+          key: whisper-arm64-197887742188b0ca0368e350b6815e57a80e1375
 
       - name: Fetch pinned Whisper source
+        if: steps.whisper-cache.outputs.cache-hit != 'true'
         run: |
           git clone https://github.com/ggerganov/whisper.cpp.git "$HOME/VoiceInk-Dependencies/whisper.cpp"
           git -C "$HOME/VoiceInk-Dependencies/whisper.cpp" checkout 197887742188b0ca0368e350b6815e57a80e1375
 
       - name: Build macOS Whisper framework
+        if: steps.whisper-cache.outputs.cache-hit != 'true'
         run: scripts/build-local-whisper-framework.sh
-
       - name: Import dedicated Developer ID certificate
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
@@ -79,6 +87,16 @@ jobs:
           mkdir -p "$HOME/Library/org.swift.swiftpm/security"
           cp .github/swiftpm/macros.json "$HOME/Library/org.swift.swiftpm/security/macros.json"
 
+      - name: Cache Xcode DerivedData and SwiftPM packages
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/VoiceInkDerivedData
+            ~/VoiceInkSourcePackages
+          key: xcode-27.2-arm64-${{ hashFiles('VoiceInk.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            xcode-27.2-arm64-
+
       - name: Build VoiceInk for personal use
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -88,9 +106,11 @@ jobs:
           set -euo pipefail
           VERSION="${VOICEINK_VERSION#personal-v}"
           VERSION="${VERSION#v}"
-          DERIVED="$RUNNER_TEMP/VoiceInkDerivedData"
+          DERIVED="$HOME/VoiceInkDerivedData"
+          PACKAGES="$HOME/VoiceInkSourcePackages"
           xcodebuild -project VoiceInk.xcodeproj -scheme VoiceInk \
             -configuration Release -derivedDataPath "$DERIVED" \
+            -clonedSourcePackagesDirPath "$PACKAGES" \
             CODE_SIGN_IDENTITY='Developer ID Application' \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
