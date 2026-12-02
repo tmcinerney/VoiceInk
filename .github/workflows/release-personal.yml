@@ -1,0 +1,145 @@
+name: Build and notarize personal VoiceInk release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Personal release version (e.g. 2.27.1)
+        required: true
+        type: string
+  push:
+    tags:
+      - "personal-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: personal-release
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    if: github.repository == 'tmcinerney/VoiceInk' && github.ref_type != 'branch'
+    runs-on: xcode-27
+    environment: personal-release
+    steps:
+      - name: Checkout trusted tagged source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version
+          xcodebuild -checkFirstLaunchStatus
+          xcodebuild -downloadComponent MetalToolchain
+
+      - name: Build macOS Whisper framework
+        run: scripts/build-local-whisper-framework.sh
+
+      - name: Import dedicated Developer ID certificate
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$DEVELOPER_ID_P12_BASE64"
+          KEYCHAIN="$RUNNER_TEMP/voiceink-signing.keychain-db"
+          CERT="$RUNNER_TEMP/developer-id.p12"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "$KEYCHAIN_PASSWORD" > "$RUNNER_TEMP/keychain-password"
+          chmod 600 "$RUNNER_TEMP/keychain-password"
+          echo "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$CERT"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 1800 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$CERT" -k "$KEYCHAIN" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" "$HOME/Library/Keychains/login.keychain-db"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Build VoiceInk for personal use
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+          DEVELOPER_TEAM_ID: ${{ secrets.DEVELOPER_TEAM_ID }}
+          VOICEINK_BUNDLE_ID: com.tmcinerney.voiceink
+          VOICEINK_XPC_BUNDLE_ID: com.tmcinerney.voiceink.RefineXPC
+          VOICEINK_VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${VOICEINK_VERSION#personal-v}"
+          VERSION="${VERSION#v}"
+          DERIVED="$RUNNER_TEMP/VoiceInkDerivedData"
+          xcodebuild -project VoiceInk.xcodeproj -scheme VoiceInk \
+            -configuration Release -derivedDataPath "$DERIVED" \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGN_IDENTITY='Developer ID Application' \
+            CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM="$DEVELOPER_TEAM_ID" \
+            CODE_SIGN_ENTITLEMENTS="$PWD/VoiceInk/VoiceInk.release.entitlements"
+            PRODUCT_NAME=VoiceInk
+            INFOPLIST_KEY_CFBundleDisplayName=VoiceInk \
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+            PRODUCT_BUNDLE_IDENTIFIER="$VOICEINK_BUNDLE_ID" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='ENABLE_NATIVE_SPEECH_ANALYZER $(inherited)' \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            build
+          APP="$DERIVED/Build/Products/Release/VoiceInk.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/VoiceInk.zip"
+          codesign -dv --verbose=4 "$APP" 2>&1 | grep -F "TeamIdentifier=$DEVELOPER_TEAM_ID"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Notarize and staple the app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          DEVELOPER_TEAM_ID: ${{ secrets.DEVELOPER_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          xcrun notarytool store-credentials VoiceInk-Notary \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --team-id "$DEVELOPER_TEAM_ID" --validate
+          xcrun notarytool submit "$RUNNER_TEMP/VoiceInk.zip" \
+            --keychain-profile VoiceInk-Notary --wait
+          xcrun stapler staple "$APP"
+          xcrun stapler validate "$APP"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/VoiceInk.zip"
+
+      - name: Create checksummed release archive
+        id: artifact
+        run: |
+          set -euo pipefail
+          VERSION="${VOICEINK_VERSION#personal-v}"
+          VERSION="${VERSION#v}"
+          ARCHIVE="$RUNNER_TEMP/VoiceInk-${VERSION}-arm64.zip"
+          mv "$RUNNER_TEMP/VoiceInk.zip" "$ARCHIVE"
+          SHA256="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Publish public personal-use release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.artifact.outputs.version }}
+          ARCHIVE: ${{ steps.artifact.outputs.archive }}
+          SHA256: ${{ steps.artifact.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          gh release create "personal-v${VERSION}" "$ARCHIVE" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "VoiceInk ${VERSION} (personal build)" \
+            --notes "Personal-use build of upstream VoiceInk. Signed and notarized; ARM64 macOS. SHA-256: ${SHA256}"
+
+      - name: Remove imported signing material
+        if: always()
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/voiceink-signing.keychain-db"
+          security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+          security delete-keychain "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/keychain-password" "$RUNNER_TEMP/VoiceInk.zip"

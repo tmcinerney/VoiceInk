@@ -15,11 +15,13 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
     private let defaults = UserDefaults.standard
     private let logger = Logger(subsystem: "com.prakashjoshipax.voiceink", category: "updates")
     private var subscriptions = Set<AnyCancellable>()
+#if !PERSONAL_DISTRIBUTION
     private lazy var updaterController = SPUStandardUpdaterController(
         startingUpdater: false,
         updaterDelegate: self,
         userDriverDelegate: nil
     )
+#endif
 
     @Published private(set) var canCheckForUpdates = false
     @Published private(set) var automaticallyChecksForUpdates = false
@@ -27,6 +29,11 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
     override init() {
         super.init()
 
+        #if PERSONAL_DISTRIBUTION
+        // Homebrew owns updates for personal-distribution builds.
+        canCheckForUpdates = false
+        automaticallyChecksForUpdates = false
+        #else
         let updater = updaterController.updater
 
         // The Dashboard-only implementation kept its own preference and forced
@@ -42,31 +49,36 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
 
         automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
 
-        updater.publisher(for: \.canCheckForUpdates)
+        updater.publisher(for: \\.canCheckForUpdates)
             .assign(to: &$canCheckForUpdates)
-        updater.publisher(for: \.automaticallyChecksForUpdates)
+        updater.publisher(for: \\.automaticallyChecksForUpdates)
             .sink { [weak self] enabled in
                 guard let self else { return }
                 self.automaticallyChecksForUpdates = enabled
-                self.logger.notice("Automatic update checks enabled=\(enabled, privacy: .public)")
+                self.logger.notice("Automatic update checks enabled=\\(enabled, privacy: .public)")
             }
             .store(in: &subscriptions)
 
         updaterController.startUpdater()
+        #endif
     }
 
     func setAutomaticallyChecksForUpdates(_ value: Bool) {
+        #if !PERSONAL_DISTRIBUTION
         guard automaticallyChecksForUpdates != value else { return }
         updaterController.updater.automaticallyChecksForUpdates = value
+        #endif
     }
 
     func checkForUpdates() {
+        #if !PERSONAL_DISTRIBUTION
         guard canCheckForUpdates else { return }
 
         // This action also brings an existing update/progress window into focus.
         // Manual checks remain available when automatic checks are off.
         logger.notice("Update check requested source=manual")
         updaterController.checkForUpdates(nil)
+        #endif
     }
 
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
@@ -80,7 +92,7 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
                 userInfo: [NSLocalizedDescriptionKey: "Automatic update checks are disabled."]
             )
         }
-        logger.notice("Update check started kind=\(updateCheck.rawValue, privacy: .public)")
+        logger.notice("Update check started kind=\\(updateCheck.rawValue, privacy: .public)")
     }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {

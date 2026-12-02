@@ -155,10 +155,12 @@ struct MenuBarView: View {
             }
             .keyboardShortcut(",", modifiers: .command)
 
+#if !PERSONAL_DISTRIBUTION
             Button("Check for Updates") {
                 updaterViewModel.checkForUpdates()
             }
             .disabled(!updaterViewModel.canCheckForUpdates)
+#endif
 
             Button("Quit VoiceInk") {
                 NSApplication.shared.terminate(nil)
