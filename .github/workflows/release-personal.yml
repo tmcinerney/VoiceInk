@@ -28,6 +28,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Verify release tag comes from main
         run: |
@@ -84,7 +85,6 @@ jobs:
           DERIVED="$RUNNER_TEMP/VoiceInkDerivedData"
           xcodebuild -project VoiceInk.xcodeproj -scheme VoiceInk \
             -configuration Release -derivedDataPath "$DERIVED" \
-            -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGN_IDENTITY='Developer ID Application' \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
