@@ -1,7 +1,12 @@
 import Foundation
 
-let voiceInkRefineXPCServiceName = "com.tmcinerney.voiceink.RefineXPC"
-let voiceInkRefineXPCErrorDomain = "com.tmcinerney.voiceink.RefineXPC"
+#if DEBUG
+let voiceInkRefineXPCServiceName = "com.prakashjoshipax.VoiceInk.RefineXPC"
+let voiceInkRefineXPCErrorDomain = "com.prakashjoshipax.VoiceInk.RefineXPC"
+#else
+let voiceInkRefineXPCServiceName = "sh.trav.voiceink.RefineXPC"
+let voiceInkRefineXPCErrorDomain = "sh.trav.voiceink.RefineXPC"
+#endif
 
 struct VoiceInkRefinePrepareRequest: Codable, Sendable {
     let requestID: UUID

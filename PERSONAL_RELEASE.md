@@ -14,7 +14,7 @@ Create a GitHub environment named `personal-release`, add yourself as a required
 
 Do not reuse signing material from another application. Prefer a new certificate dedicated to this workflow. The workflow only runs for a manual dispatch or a `personal-v*` tag on this repository's default branch. It never signs PR builds.
 
-The `VoiceInk` and `VoiceInkRefineXPC` bundle IDs and XPC service identifier are namespaced to `com.tmcinerney.voiceink`. The build uses a release-only entitlement file and excludes upstream iCloud/push capabilities.
+The `VoiceInk` and `VoiceInkRefineXPC` bundle IDs and XPC service identifier are namespaced to `sh.trav.voiceink`. The build uses a release-only entitlement file and excludes upstream iCloud/push capabilities.
 
 ## Release
 

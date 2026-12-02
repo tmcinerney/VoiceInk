@@ -73,6 +73,12 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" "$HOME/Library/Keychains/login.keychain-db"
           security find-identity -v -p codesigning "$KEYCHAIN"
 
+      - name: Configure explicit SwiftPM macro trust
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/Library/org.swift.swiftpm/security"
+          cp .github/swiftpm/macros.json "$HOME/Library/org.swift.swiftpm/security/macros.json"
+
       - name: Build VoiceInk for personal use
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer

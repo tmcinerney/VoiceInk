@@ -7,6 +7,11 @@ import SwiftUI
 
 @main
 struct VoiceInkApp: App {
+    // Must run before @NSApplicationDelegateAdaptor, @StateObject, and @AppStorage
+    // property initializers read from UserDefaults.standard.
+    private let _preferencesMigration: Void = {
+        _ = PersonalPreferencesMigration.migrateIfNeeded()
+    }()
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     let container: ModelContainer
 
@@ -46,6 +51,7 @@ struct VoiceInkApp: App {
         // Disable HTTP response caching — prevents API responses from being stored in Cache.db
         URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0)
 
+        _ = PersonalPreferencesMigration.migrateIfNeeded()
         AppDefaults.registerDefaults()
         StreamingKeysMigration.migrateSonioxV6()
         AppLanguagePreference.applyStored()
