@@ -49,13 +49,13 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
 
         automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
 
-        updater.publisher(for: \\.canCheckForUpdates)
+        updater.publisher(for: \.canCheckForUpdates)
             .assign(to: &$canCheckForUpdates)
-        updater.publisher(for: \\.automaticallyChecksForUpdates)
+        updater.publisher(for: \.automaticallyChecksForUpdates)
             .sink { [weak self] enabled in
                 guard let self else { return }
                 self.automaticallyChecksForUpdates = enabled
-                self.logger.notice("Automatic update checks enabled=\\(enabled, privacy: .public)")
+                self.logger.notice("Automatic update checks enabled=\(enabled, privacy: .public)")
             }
             .store(in: &subscriptions)
 
