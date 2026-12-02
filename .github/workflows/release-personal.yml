@@ -90,12 +90,23 @@ jobs:
             CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
             DEVELOPMENT_TEAM="$DEVELOPER_TEAM_ID" \
             CODE_SIGN_ENTITLEMENTS="$PWD/VoiceInk/VoiceInk.release.entitlements" \
+            OTHER_CODE_SIGN_FLAGS='--timestamp' \
             CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='ENABLE_NATIVE_SPEECH_ANALYZER LOCAL_BUILD PERSONAL_DISTRIBUTION $(inherited)' \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
             build
           APP="$DERIVED/Build/Products/Release/VoiceInk.app"
+          SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+          for component in \
+            "$SPARKLE/Versions/Current/Autoupdate" \
+            "$SPARKLE/Versions/Current/Updater.app" \
+            "$SPARKLE/Versions/Current/XPCServices/Downloader.xpc" \
+            "$SPARKLE/Versions/Current/XPCServices/Installer.xpc" \
+            "$SPARKLE" "$APP"; do
+            codesign --force --sign 'Developer ID Application' --timestamp --options runtime \
+              --preserve-metadata=entitlements,requirements "$component"
+          done
           codesign --verify --deep --strict --verbose=2 "$APP"
           ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/VoiceInk.zip"
           codesign -dv --verbose=4 "$APP" 2>&1 | grep -F "TeamIdentifier=$DEVELOPER_TEAM_ID"
@@ -113,7 +124,8 @@ jobs:
             --password "$APPLE_APP_SPECIFIC_PASSWORD" \
             --team-id "$DEVELOPER_TEAM_ID" --validate
           xcrun notarytool submit "$RUNNER_TEMP/VoiceInk.zip" \
-            --keychain-profile VoiceInk-Notary --wait
+            --keychain-profile VoiceInk-Notary --wait --output-format json > "$RUNNER_TEMP/notary-result.json"
+          test "$(jq -r .status "$RUNNER_TEMP/notary-result.json")" = Accepted
           xcrun stapler staple "$APP"
           xcrun stapler validate "$APP"
           ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/VoiceInk.zip"
@@ -144,7 +156,7 @@ jobs:
           gh release create "personal-v${VERSION}" "$ARCHIVE" \
             --repo "$GITHUB_REPOSITORY" \
             --title "VoiceInk ${VERSION} (personal build)" \
-            --notes "Unofficial build of VoiceInk by Pax and contributors (https://github.com/Beingpax/VoiceInk). Not affiliated with or endorsed by the original project. Source for this release: https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}. Please support the original developer: https://tryvoiceink.com/. Signed and notarized; ARM64 macOS. SHA-256: ${SHA256}"
+            --notes "Unofficial build of VoiceInk by Pax and contributors (https://github.com/Beingpax/VoiceInk). Not affiliated with or endorsed by the original project. This fork tracks upstream release tags; the exact source for this build is https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}. Please support the original developer: https://tryvoiceink.com/. Signed and notarized; ARM64 macOS. SHA-256: ${SHA256}"
 
       - name: Remove imported signing material
         if: always()

@@ -22,29 +22,27 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Merge upstream main
-        run: |
-          set -euo pipefail
-          git remote add upstream https://github.com/Beingpax/VoiceInk.git
-          git fetch upstream main
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git merge-base --is-ancestor HEAD upstream/main; then
-            git reset --hard upstream/main
-          else
-            git merge --no-edit upstream/main
-          fi
-          git push origin HEAD:main
-
-      - name: Schedule release for latest upstream version
+      - name: Merge latest upstream release tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version="$(gh api repos/Beingpax/VoiceInk/releases/latest --jq '.tag_name')"
           [[ "$version" =~ ^v[0-9]+(\.[0-9]+){1,2}$ ]]
+          git remote add upstream https://github.com/Beingpax/VoiceInk.git
           git fetch upstream "refs/tags/$version:refs/tags/upstream-$version"
-          git merge-base --is-ancestor "upstream-$version" HEAD
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-edit "upstream-$version"
+          git push origin HEAD:main
+          echo "UPSTREAM_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Schedule release for latest upstream version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$UPSTREAM_VERSION"
           tag="personal-$version"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
             echo "$tag already exists"

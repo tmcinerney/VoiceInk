@@ -18,6 +18,6 @@ The `VoiceInk` and `VoiceInkRefineXPC` bundle IDs and XPC service identifier are
 
 ## Release
 
-After approving the `personal-release` environment, create a version tag such as `personal-v2.27.1`. The workflow builds the app with Developer ID, notarizes and staples it, then publishes `VoiceInk-<version>-arm64.zip` and a matching SHA-256 file as a public GitHub Release. The Homebrew cask updater opens a reviewable PR in `tmcinerney/homebrew-tap`; merge it to publish the version to your tap.
+The weekly sync merges the latest upstream release tag and schedules a personal release for that version. Approve the `personal-release` environment to sign, notarize, and publish the archive. Release notes contain its SHA-256.
 
-Upstream main is merged weekly by a separate workflow. Conflicts stop the sync instead of being force-pushed, so resolve any conflict in a normal PR before cutting a release.
+Conflicts stop the sync instead of being force-pushed. Builds may also contain earlier upstream changes already merged into this fork; the release notes link to the exact source.
