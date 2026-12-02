@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: sync-upstream
@@ -34,3 +35,21 @@ jobs:
             git merge --no-edit upstream/main
           fi
           git push origin HEAD:main
+
+      - name: Schedule release for latest upstream version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(gh api repos/Beingpax/VoiceInk/releases/latest --jq '.tag_name')"
+          [[ "$version" =~ ^v[0-9]+(\.[0-9]+){1,2}$ ]]
+          git fetch upstream "refs/tags/$version:refs/tags/upstream-$version"
+          git merge-base --is-ancestor "upstream-$version" HEAD
+          tag="personal-$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists"
+            exit 0
+          fi
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          gh workflow run release-personal.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" -f version="${version#v}"

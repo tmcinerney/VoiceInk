@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build-release:
-    if: github.repository == 'tmcinerney/VoiceInk' && github.ref_type != 'branch'
+    if: github.repository == 'tmcinerney/VoiceInk' && github.ref_type == 'tag' && startsWith(github.ref_name, 'personal-v')
     runs-on: xcode-27
     environment: personal-release
     steps:
@@ -29,12 +29,24 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify release tag comes from main
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          [[ "$GITHUB_REF_NAME" =~ ^personal-v[0-9]+(\.[0-9]+){1,2}$ ]]
+
       - name: Select Xcode
         run: |
           sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
           xcodebuild -version
           xcodebuild -checkFirstLaunchStatus
           xcodebuild -downloadComponent MetalToolchain
+
+      - name: Fetch pinned Whisper source
+        run: |
+          git clone https://github.com/ggerganov/whisper.cpp.git "$HOME/VoiceInk-Dependencies/whisper.cpp"
+          git -C "$HOME/VoiceInk-Dependencies/whisper.cpp" checkout 197887742188b0ca0368e350b6815e57a80e1375
 
       - name: Build macOS Whisper framework
         run: scripts/build-local-whisper-framework.sh
@@ -64,8 +76,6 @@ jobs:
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
           DEVELOPER_TEAM_ID: ${{ secrets.DEVELOPER_TEAM_ID }}
-          VOICEINK_BUNDLE_ID: com.tmcinerney.voiceink
-          VOICEINK_XPC_BUNDLE_ID: com.tmcinerney.voiceink.RefineXPC
           VOICEINK_VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           set -euo pipefail
@@ -79,11 +89,8 @@ jobs:
             CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
             DEVELOPMENT_TEAM="$DEVELOPER_TEAM_ID" \
             CODE_SIGN_ENTITLEMENTS="$PWD/VoiceInk/VoiceInk.release.entitlements" \
-            PRODUCT_NAME=VoiceInk \
-            INFOPLIST_KEY_CFBundleDisplayName=VoiceInk \
             CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
-            PRODUCT_BUNDLE_IDENTIFIER="$VOICEINK_BUNDLE_ID" \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS='ENABLE_NATIVE_SPEECH_ANALYZER $(inherited)' \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='ENABLE_NATIVE_SPEECH_ANALYZER LOCAL_BUILD PERSONAL_DISTRIBUTION $(inherited)' \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
             build
@@ -112,6 +119,8 @@ jobs:
 
       - name: Create checksummed release archive
         id: artifact
+        env:
+          VOICEINK_VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           set -euo pipefail
           VERSION="${VOICEINK_VERSION#personal-v}"
@@ -134,12 +143,11 @@ jobs:
           gh release create "personal-v${VERSION}" "$ARCHIVE" \
             --repo "$GITHUB_REPOSITORY" \
             --title "VoiceInk ${VERSION} (personal build)" \
-            --notes "Personal-use build of upstream VoiceInk. Signed and notarized; ARM64 macOS. SHA-256: ${SHA256}"
+            --notes "Unofficial build of VoiceInk by Pax and contributors (https://github.com/Beingpax/VoiceInk). Not affiliated with or endorsed by the original project. Source for this release: https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}. Please support the original developer: https://tryvoiceink.com/. Signed and notarized; ARM64 macOS. SHA-256: ${SHA256}"
 
       - name: Remove imported signing material
         if: always()
         run: |
           KEYCHAIN="$RUNNER_TEMP/voiceink-signing.keychain-db"
           security delete-keychain "$KEYCHAIN" 2>/dev/null || true
-          security delete-keychain "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/keychain-password" "$RUNNER_TEMP/VoiceInk.zip"
