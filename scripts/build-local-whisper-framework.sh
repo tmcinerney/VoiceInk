@@ -119,6 +119,6 @@ xcodebuild -create-xcframework \
   -framework "$FRAMEWORK" \
   -output "$OUTPUT_DIR/whisper.xcframework"
 
-/usr/libexec/PlistBuddy -c 'Set :AvailableLibraries:0:MinimumOSVersion 13.3' \
+/usr/libexec/PlistBuddy -c 'Add :AvailableLibraries:0:MinimumOSVersion string 13.3' \
   "$OUTPUT_DIR/whisper.xcframework/Info.plist"
 plutil -lint "$OUTPUT_DIR/whisper.xcframework/Info.plist"
