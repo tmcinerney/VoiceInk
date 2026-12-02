@@ -86,6 +86,7 @@ jobs:
             -configuration Release -derivedDataPath "$DERIVED" \
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGN_IDENTITY='Developer ID Application' \
+            CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
             DEVELOPMENT_TEAM="$DEVELOPER_TEAM_ID" \
             CODE_SIGN_ENTITLEMENTS="$PWD/VoiceInk/VoiceInk.release.entitlements" \
