@@ -1,6 +1,6 @@
 [
   {
-    "fingerprint": "c8dabc63e7018d0b1567b2171f8df5dd8a334a55",
+    "fingerprint": "ca661dc6885f8603e911746838b60d312439a368",
     "packageIdentity": "mlx-swift-lm",
     "targetName": "MLXHuggingFaceMacros"
   }
