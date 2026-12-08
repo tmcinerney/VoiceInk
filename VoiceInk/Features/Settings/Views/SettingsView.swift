@@ -275,11 +275,6 @@ struct SettingsView: View {
                 .disabled(launchAtLoginManager.isUpdating)
                 .searchAnchor(.launchAtLogin)
 
-                #if PERSONAL_DISTRIBUTION
-                Text("Update VoiceInk with `brew upgrade --cask voiceink-personal`.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                #else
                 Toggle(
                     "Automatically Check for Updates",
                     isOn: Binding(
@@ -288,7 +283,6 @@ struct SettingsView: View {
                     ))
                     .help("Checks for updates in the background while VoiceInk is running.")
                     .searchAnchor(.automaticUpdates)
-                #endif
 
                 Toggle("Show Announcements", isOn: $enableAnnouncements)
                     .onChange(of: enableAnnouncements) { _, newValue in
@@ -300,7 +294,6 @@ struct SettingsView: View {
                     }
                     .searchAnchor(.showAnnouncements)
 
-                #if !PERSONAL_DISTRIBUTION
                 LabeledContent("Software Update") {
                     Button("Check for Updates") {
                         updaterViewModel.checkForUpdates()
@@ -308,7 +301,6 @@ struct SettingsView: View {
                     .disabled(!updaterViewModel.canCheckForUpdates)
                 }
                 .searchAnchor(.checkForUpdates)
-                #endif
 
                 LabeledContent("Reset Onboarding") {
                     Button("Reset") {
